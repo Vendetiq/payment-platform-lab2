@@ -1,0 +1,74 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: pay-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  ledger-service:
+    build: ./ledger-service
+    container_name: pay-ledger
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SERVER_PORT: 8082
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ledger_db
+      SPRING_DATASOURCE_USERNAME: ledger
+      SPRING_DATASOURCE_PASSWORD: ledger
+    ports:
+      - "8082:8082"
+
+  payments-app:
+    build: ./payments-app
+    container_name: pay-payments
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ledger-service:
+        condition: service_started
+    environment:
+      SERVER_PORT: 8080
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/payments_db
+      SPRING_DATASOURCE_USERNAME: payments
+      SPRING_DATASOURCE_PASSWORD: payments
+      SPRING_FLYWAY_DEFAULT_SCHEMA: public
+      REPORTING_BASE_URL: http://reporting-service:8081
+      LEDGER_MODE: ${LEDGER_MODE:-remote}
+      LEDGER_BASE_URL: http://ledger-service:8082
+      FEED_MIN_AGE_SECONDS: ${FEED_MIN_AGE_SECONDS:-2}
+      FAULTS_FAIL_AFTER_LEDGER: ${FAULTS_FAIL_AFTER_LEDGER:-false}
+    ports:
+      - "8080:8080"
+
+  reporting-service:
+    build: ./reporting-service
+    container_name: pay-reporting
+    depends_on:
+      postgres:
+        condition: service_healthy
+      payments-app:
+        condition: service_started
+    environment:
+      SERVER_PORT: 8081
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/reporting_db
+      SPRING_DATASOURCE_USERNAME: reporting
+      SPRING_DATASOURCE_PASSWORD: reporting
+      PAYMENTS_BASE_URL: http://payments-app:8080
+      FEED_POLL_INTERVAL_MS: ${FEED_POLL_INTERVAL_MS:-500}
+    ports:
+      - "8081:8081"
+
+volumes:
+  pg_data:

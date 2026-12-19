@@ -1,0 +1,24 @@
+server:
+  port: ${SERVER_PORT:8081}
+
+spring:
+  application:
+    name: reporting-service
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/reporting_db}
+    username: ${SPRING_DATASOURCE_USERNAME:reporting}
+    password: ${SPRING_DATASOURCE_PASSWORD:reporting}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+
+payments:
+  base-url: ${PAYMENTS_BASE_URL:http://localhost:8080}
+
+feed:
+  poll-interval-ms: ${FEED_POLL_INTERVAL_MS:500}
+  poller:
+    enabled: true
